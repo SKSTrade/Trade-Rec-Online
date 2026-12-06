@@ -1,4 +1,4 @@
-const CACHE_NAME = "master-trade-system-v1-30-54-cloud";
+const CACHE_NAME = "master-trade-system-v1-30-55-cloud";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./matrix-cloud.js",
   "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
 const urls = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));

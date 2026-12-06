@@ -101,13 +101,22 @@ const MatrixCloud = (() => {
     let after;
     while (true) {
       const q = new URLSearchParams({select:"record_id,revision,payload,photos",order:"record_id.asc",limit:"100"});
-      if (after !== undefined) q.set("record_id", "gt." + '"' + after.replace(/["\\]/g, "\\$&") + '"');
+      // A standalone gt filter takes a scalar. URLSearchParams handles URL encoding.
+      if (after !== undefined) q.set("record_id", "gt." + after);
       const batch = await (await api("/rest/v1/matrix_records?" + q)).json();
       if (!Array.isArray(batch)) throw new Error("紀錄庫回應無效。");
       if (!batch.length) break;
       for (const row of batch) {
-        if (result.has(row.record_id) || String(row.payload?.id) !== row.record_id || !Array.isArray(row.photos))
-          throw new Error("紀錄或圖片索引無效，已停止載入。");
+        if (typeof row?.record_id !== "string" || row.payload?.id == null ||
+            String(row.payload.id) !== row.record_id) {
+          throw new Error("交易 ID 同紀錄內容唔一致。紀錄 ID：" + (row?.record_id ?? "缺少 ID"));
+        }
+        if (!Array.isArray(row.photos)) {
+          throw new Error("交易嘅圖片清單格式無效。紀錄 ID：" + row.record_id);
+        }
+        if (result.has(row.record_id)) {
+          throw new Error("雲端分頁重複傳回同一筆紀錄。紀錄 ID：" + row.record_id);
+        }
         result.set(row.record_id, row);
       }
       after = batch[batch.length - 1].record_id;
