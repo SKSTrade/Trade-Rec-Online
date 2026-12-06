@@ -1,0 +1,320 @@
+/* Private hosted journal. Sessions, cloud records and downloaded photos live in this tab only. */
+const MatrixCloud = (() => {
+  "use strict";
+  const enabled = new URLSearchParams(location.search).get("cloud") === "1";
+  const $ = id => document.getElementById(id);
+  const bucket = "matrix-photos";
+  const configKey = "matrixPublicProjectConfigV1";
+  const mimeExtensions = {"image/jpeg":"jpg", "image/png":"png", "image/webp":"webp"};
+  let project, key, session, refreshing;
+  let rows = new Map();
+  let busy = false;
+  let needsReload = false;
+  let lastRead = 0;
+  let cleanupWarning = "";
+
+  function showProgress(message) { $("cloudProgress").textContent = message; }
+  function status(message) { $("cloudStatus").textContent = message; }
+  function summarize() {
+    const photos = [...rows.values()].reduce((n, r) => n + r.photos.length, 0);
+    status(rows.size + " 筆交易 · " + photos + " 張圖片 · " +
+      new Date().toLocaleTimeString("zh-HK") + cleanupWarning);
+  }
+  async function exclusive(message, fn) {
+    if (busy) throw new Error("上一個雲端操作處理中。");
+    busy = true;
+    showProgress(message);
+    const dialog = $("cloudBusy");
+    try {
+      dialog.showModal();
+      return await fn();
+    } finally {
+      dialog.close();
+      busy = false;
+    }
+  }
+  function beforeUnload(event) {
+    if (busy) { event.preventDefault(); event.returnValue = ""; }
+  }
+  async function verifyWorker() {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const reg = await sw.register("./service-worker.js");
+    const controller = sw.controller || reg.active;
+    if (!controller) return;
+    const ok = await new Promise(resolve => {
+      const channel = new MessageChannel();
+      const finish = value => {clearTimeout(timer); channel.port1.close(); resolve(value);};
+      const timer = setTimeout(() => finish(false), 1200);
+      channel.port1.onmessage = event => finish(event.data === "static-only-v1");
+      controller.postMessage("matrix-private-cache-check", [channel.port2]);
+    });
+    if (!ok) {
+      await reg.update();
+      throw new Error("正在更新舊版 Matrix。請關閉所有 Matrix 分頁及已安裝嘅 App，再打開雲端版。");
+    }
+  }
+  async function request(path, options = {}, token) {
+    let response;
+    try {
+      response = await fetch(project + path, {
+        ...options, cache:"no-store", credentials:"omit", redirect:"error",
+        headers:{apikey:key, ...(token ? {Authorization:"Bearer " + token} : {}), ...options.headers}
+      });
+    } catch {
+      throw new Error("連線中斷。請檢查網絡或 Supabase 項目狀態。");
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      const error = new Error(body.message || body.msg || body.error_description || "HTTP " + response.status);
+      error.status = response.status;
+      throw error;
+    }
+    return response;
+  }
+  async function authenticate(grant, body) {
+    const res = await request("/auth/v1/token?grant_type=" + grant, {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!data.access_token || !data.refresh_token || !data.user?.id) throw new Error("登入資料無效");
+    session = {...data, expires:Date.now() + Number(data.expires_in || 3600) * 1000};
+  }
+  async function refreshToken() {
+    if (!refreshing) refreshing = authenticate("refresh_token", {refresh_token:session.refresh_token})
+      .finally(() => {refreshing = null;});
+    await refreshing;
+  }
+  async function api(path, options) {
+    if (!session) throw new Error("請重新登入。");
+    if (session.expires < Date.now() + 60000) await refreshToken();
+    const token = session.access_token;
+    try { return await request(path, options, token); }
+    catch (e) {
+      if (e.status !== 401) throw e;
+      if (session.access_token === token) await refreshToken();
+      return request(path, options, session.access_token);
+    }
+  }
+  async function readRows() {
+    const result = new Map();
+    let after;
+    while (true) {
+      const q = new URLSearchParams({select:"record_id,revision,payload,photos",order:"record_id.asc",limit:"100"});
+      if (after !== undefined) q.set("record_id", "gt." + '"' + after.replace(/["\\]/g, "\\$&") + '"');
+      const batch = await (await api("/rest/v1/matrix_records?" + q)).json();
+      if (!Array.isArray(batch)) throw new Error("紀錄庫回應無效。");
+      if (!batch.length) break;
+      for (const row of batch) {
+        if (result.has(row.record_id) || String(row.payload?.id) !== row.record_id || !Array.isArray(row.photos))
+          throw new Error("紀錄或圖片索引無效，已停止載入。");
+        result.set(row.record_id, row);
+      }
+      after = batch[batch.length - 1].record_id;
+    }
+    rows = result;
+    lastRead = Date.now();
+    needsReload = false;
+    summarize();
+  }
+  function records() { return [...rows.values()].map(row => structuredClone(row.payload)); }
+  function objectPath(path, read = false) {
+    if (!path.startsWith(session.user.id + "/") || path.split("/").some(x => !x || x === "." || x === ".."))
+      throw new Error("圖片路徑無效");
+    return "/storage/v1/object/" + (read ? "authenticated/" : "") + bucket + "/" +
+      path.split("/").map(encodeURIComponent).join("/");
+  }
+  async function digest(blob) {
+    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+    return [...bytes].map(x => x.toString(16).padStart(2,"0")).join("");
+  }
+  async function images(id) {
+    const refs = rows.get(String(id))?.photos || [];
+    const blobs = [];
+    for (const ref of refs) {
+      const blob = await (await api(objectPath(ref.path, true))).blob();
+      if (blob.size !== ref.size || await digest(blob) !== ref.hash) throw new Error("下載圖片驗證失敗，請重新載入。");
+      blobs.push(blob.slice(0, blob.size, ref.type));
+    }
+    return blobs;
+  }
+  async function uploadPhotos(blobs, old, sent) {
+    const photos = [];
+    const known = new Map(old.map(ref => [ref.hash + ref.type, ref]));
+    for (const blob of blobs) {
+      const ext = mimeExtensions[blob.type];
+      if (!ext || !blob.size) throw new Error("圖片須為有效 JPEG、PNG 或 WebP。");
+      const hash = await digest(blob);
+      const existing = known.get(hash + blob.type);
+      if (existing) { photos.push(existing); continue; }
+      const path = session.user.id + "/" + crypto.randomUUID() + "." + ext;
+      await api(objectPath(path), {method:"POST",headers:{"Content-Type":blob.type},body:blob});
+      sent.push(path);
+      const ref = {path, hash, size:blob.size, type:blob.type};
+      known.set(hash + blob.type, ref);
+      photos.push(ref);
+    }
+    return photos;
+  }
+  async function removePhotos(paths) {
+    const unique = [...new Set(paths)];
+    try {
+      for (let i=0; i<unique.length; i+=100) {
+        await api("/storage/v1/object/" + bucket, {
+          method:"DELETE", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({prefixes:unique.slice(i,i+100)})
+        });
+      }
+    } catch {
+      cleanupWarning = " · 部分舊圖未能清理，可能仍佔 Storage 空間";
+    }
+  }
+
+  // next is the Matrix view used by the action. Only changed IDs go on the wire.
+  async function write(next, changedImages = new Map()) {
+    if (needsReload) throw new Error("請先更新紀錄庫，核對上次儲存結果。");
+    const ids = new Set(next.map(r => String(r.id)));
+    if (ids.size !== next.length || next.some(r => r.id == null || r.id === ""))
+      throw new Error("紀錄 ID 缺漏或重複，請先檢查備份。");
+    const changes = [];
+    const sent = [];
+    const obsolete = [];
+    let rpcStarted = false;
+    try {
+      let index = 0;
+      for (const payload of next) {
+        const id = String(payload.id);
+        const old = rows.get(id);
+        const updateImages = changedImages.has(payload.id);
+        showProgress("正在核對交易及圖片 " + (++index) + " / " + next.length);
+        if (old && !updateImages && JSON.stringify(old.payload) === JSON.stringify(payload)) continue;
+        const photos = updateImages ? await uploadPhotos(changedImages.get(payload.id), old?.photos || [], sent)
+          : (old?.photos || []);
+        const keep = new Set(photos.map(ref => ref.path));
+        obsolete.push(...(old?.photos || []).map(ref => ref.path).filter(path => !keep.has(path)));
+        changes.push({op:"put", id, expected:old?.revision || null, revision:crypto.randomUUID(), payload, photos});
+      }
+      for (const [id, old] of rows) {
+        if (ids.has(id)) continue;
+        changes.push({op:"delete", id, expected:old.revision});
+        obsolete.push(...old.photos.map(ref => ref.path));
+      }
+      if (changes.length) {
+        showProgress("正在儲存 " + changes.length + " 筆雲端變更…");
+        rpcStarted = true;
+        await api("/rest/v1/rpc/matrix_commit", {
+          method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({changes})
+        });
+        for (const change of changes) {
+          if (change.op === "delete") rows.delete(change.id);
+          else rows.set(change.id, {record_id:change.id,revision:change.revision,payload:structuredClone(change.payload),photos:change.photos});
+        }
+      }
+    } catch (error) {
+      // On a lost RPC response the server may already have committed. Retain those objects.
+      if (!rpcStarted || (error.status >= 400 && error.status < 500)) await removePhotos(sent);
+      if (rpcStarted) {
+        needsReload = true;
+        const msg = error.status === 409 ? "另一部裝置已修改或刪除同一筆紀錄。"
+          : "未能確認雲端儲存結果。";
+        status(msg + " 請更新紀錄庫。");
+        throw new Error(msg + " 請抄低未儲存嘅修改，關閉編輯視窗，撳「更新紀錄庫」再核對。");
+      }
+      throw error;
+    }
+    await removePhotos(obsolete);
+    summarize();
+  }
+  function commit(next, changedImages) {
+    return exclusive("正在儲存…", () => write(next, changedImages));
+  }
+
+  function start({initialize, renderHistory, localRecords, localImages}) {
+    if (!enabled) { initialize(); return; }
+    document.body.classList.add("cloud-locked");
+    $("cloudLogin").hidden = false;
+    $("cloudBusy").addEventListener("cancel", e => e.preventDefault());
+    window.addEventListener("beforeunload", beforeUnload);
+    window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+    try {
+      const config = JSON.parse(localStorage.getItem(configKey) || "{}");
+      $("cloudUrl").value = config.project || "";
+      $("cloudKey").value = config.key || "";
+    } catch { /* Project settings are optional. */ }
+    $("cloudLogin").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      if (form.inert) return;
+      form.inert = true;
+      const output = $("cloudLoginStatus");
+      output.textContent = "連接私人紀錄庫…";
+      try {
+        const url = new URL($("cloudUrl").value.trim());
+        if (url.protocol !== "https:" || !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname) ||
+            url.username || url.password || url.port || url.search || url.hash || url.pathname !== "/")
+          throw new Error("請貼上 Supabase Project URL，例如 https://項目代號.supabase.co");
+        project = url.origin;
+        key = $("cloudKey").value.trim();
+        if (!/^sb_publishable_[\w-]+$/.test(key)) throw new Error("請只輸入 sb_publishable_ 開頭嘅 Publishable key。");
+        if (!window.isSecureContext || location.protocol === "file:") throw new Error("請用已部署嘅 HTTPS 網址開啟 Matrix。");
+        await verifyWorker();
+        await authenticate("password", {email:$("cloudEmail").value.trim(),password:$("cloudPassword").value});
+        $("cloudPassword").value = "";
+        await readRows();
+        try { localStorage.setItem(configKey, JSON.stringify({project,key})); } catch { /* Private mode. */ }
+        $("cloudLogin").hidden = true;
+        $("cloudLink").hidden = true;
+        $("modeLabel").textContent = "雲端紀錄庫 · " + session.user.email;
+        for (const id of ["cloudRefresh","cloudMigrate","cloudLogout"]) $(id).hidden = false;
+        document.body.classList.remove("cloud-locked");
+        initialize();
+      } catch (e) {
+        session = null;
+        output.textContent = "登入或讀取失敗：" + e.message;
+      } finally { form.inert = false; }
+    });
+    async function updateHistory() {
+      try { await exclusive("讀取最新紀錄…", readRows); renderHistory(); }
+      catch (e) { status("更新失敗：" + e.message); }
+    }
+    function refreshVisibleHistory() {
+      if (!session || busy || needsReload || Date.now() - lastRead < 30000) return;
+      if (!$("history").classList.contains("active") || document.querySelector("dialog[open]")) return;
+      void updateHistory();
+    }
+    window.addEventListener("focus", refreshVisibleHistory);
+    document.querySelector('[data-tab="history"]').addEventListener("click", () => queueMicrotask(refreshVisibleHistory));
+    $("cloudRefresh").onclick = updateHistory;
+
+    $("cloudMigrate").onclick = async () => {
+      try {
+        await exclusive("檢查本機紀錄…", async () => {
+          await readRows();
+          renderHistory();
+          if (rows.size) throw new Error("首次搬遷只適用於空白雲端庫。追加舊紀錄可以用「匯入／更新備份ZIP」。");
+          const local = localRecords();
+          if (!local.length) throw new Error("呢個瀏覽器搵唔到本機紀錄。請喺紀錄庫匯入原有含相 ZIP。");
+          if (!confirm("將呢部機 " + local.length + " 筆紀錄及圖片複製到 " + session.user.email + " 嘅雲端庫？")) return;
+          const files = new Map();
+          for (const record of local) {
+            const blobs = await localImages(record.id);
+            if (blobs.length < Number(record.imageCount || (record.hasImage ? 1 : 0)))
+              throw new Error("本機缺少紀錄 " + record.id + " 嘅圖片，請核對含相 ZIP，未有上載。");
+            files.set(record.id, blobs);
+          }
+          await write(local, files);
+          renderHistory();
+        });
+      } catch (e) { status(e.message); }
+    };
+    $("cloudLogout").onclick = async () => {
+      if (busy) return;
+      try { await exclusive("登出中…", () => api("/auth/v1/logout?scope=local", {method:"POST"})); }
+      catch { /* Tokens are only held in this tab and are discarded on navigation. */ }
+      session = null;
+      rows.clear();
+      location.replace(location.href);
+    };
+  }
+  return {enabled, records, images, commit, start};
+})();

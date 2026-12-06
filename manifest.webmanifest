@@ -1,0 +1,25 @@
+{
+  "name": "Master Trade System V1.30.54",
+  "short_name": "Master Trade",
+  "description": "Master Trade Matrix V1.4 frozen Production with V1.5 Shadow Research; Production/Shadow sizing and FX-B/XAU-B Previous H/L E+ enhancement for PWH/PWL, Mon H/L, and PDH/PDL.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#162033",
+  "theme_color": "#162033",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
