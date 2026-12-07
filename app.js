@@ -11410,7 +11410,7 @@ function collectDecisionRecord(recordId, symbol, tradeDate, euOpr, researchOnly,
     createdAt:
       new Date().toISOString(),
     appVersion:
-      "PracticeJournal-V1.30.56",
+      "PracticeJournal-V1.30.57",
     engineVersion:
       "MasterTradeMatrix-V1.4-ProductionShadow-2026-10-r45",
     matrixVersion:

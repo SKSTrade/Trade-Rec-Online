@@ -1703,3 +1703,7 @@ dialog::backdrop {
 #cloudBusy::backdrop {background:rgba(0,0,0,.35)}
 body.cloud-locked > :not(.app-header):not(#cloudLogin):not(script) {display:none!important}
 [hidden].cloud-bar,[hidden].cloud-login {display:none}
+
+#cloudCapacity {flex-basis:100%;font-size:.92rem}
+#cloudCapacity summary {cursor:pointer;font-weight:600}
+#cloudCapacity p {margin:.35rem 0;max-width:65rem}

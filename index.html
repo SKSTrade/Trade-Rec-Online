@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Trade Journal">
-  <link rel="manifest" href="./manifest.webmanifest?v=1.30.56">
+  <link rel="manifest" href="./manifest.webmanifest?v=1.30.57">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=1.30.56">
+  <link rel="stylesheet" href="./styles.css?v=1.30.57">
   <title>Master Trade Practice & Live Journal</title>
 </head>
 <body>
@@ -20,7 +20,7 @@
       <h1>Master Trade System</h1>
       <p class="header-subtitle">All-Market Matrix｜HSI／UK100／GER40／FX／XAU</p>
     </div>
-    <span class="version-badge">V1.30.56</span>
+    <span class="version-badge">V1.30.57</span>
   </header>
 
   <div class="cloud-bar" id="modeBar">
@@ -30,6 +30,12 @@
     <button type="button" hidden id="cloudMigrate">搬本機紀錄到雲端</button>
     <button type="button" hidden id="cloudLogout">登出</button>
     <span class="cloud-note" role="status" id="cloudStatus"></span>
+    <details id="cloudCapacity" hidden>
+      <summary id="cloudCapacitySummary">雲端容量</summary>
+      <p id="cloudCapacityNote"></p>
+      <p>按個人專用 Free 項目估算。圖片以 1 GB 減去此帳戶嘅 Matrix 圖片用量；資料庫以 500 MB 減去目前資料庫大小。組織內其他項目或檔案亦可能共用圖片配額。</p>
+      <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer">Supabase Dashboard → Usage</a>
+    </details>
   </div>
   <form id="cloudLogin" class="cloud-login" hidden>
     <h2>登入雲端紀錄庫</h2>
@@ -2663,7 +2669,7 @@
 
   <button id="backToTop" class="back-to-top" type="button" aria-label="返回網頁頂部" title="返回網頁頂部">↑</button>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="./matrix-cloud.js?v=1.30.56"></script>
-  <script src="./app.js?v=1.30.56"></script>
+  <script src="./matrix-cloud.js?v=1.30.57"></script>
+  <script src="./app.js?v=1.30.57"></script>
 </body>
 </html>

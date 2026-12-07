@@ -12,6 +12,64 @@ const MatrixCloud = (() => {
   let needsReload = false;
   let lastRead = 0;
   let cleanupWarning = "";
+  let capacityRequest = 0;
+  const photoAllowance = 1_000_000_000;
+  const databaseAllowance = 500_000_000;
+
+  function validBytes(value) {
+    return Number.isSafeInteger(value) && value >= 0;
+  }
+  function linkedPhotoBytes() {
+    const paths = new Map();
+    for (const row of rows.values()) {
+      for (const ref of row.photos) {
+        if (!ref || typeof ref.path !== "string" || !ref.path || !validBytes(ref.size)) return null;
+        if (paths.has(ref.path) && paths.get(ref.path) !== ref.size) return null;
+        paths.set(ref.path, ref.size);
+      }
+    }
+    let total = 0;
+    for (const size of paths.values()) total += size;
+    return total;
+  }
+  function remaining(used, limit) {
+    if (!validBytes(used)) return "未取得";
+    // Round down so a small remaining balance is never overstated.
+    const bytes = Math.max(0, limit - used);
+    if (bytes > 0 && bytes < 100_000) return "少於 0.1 MB";
+    return (Math.floor(bytes / 100_000) / 10).toLocaleString("zh-HK") + " MB";
+  }
+  function displayCapacity(photos, database, note) {
+    $("cloudCapacitySummary").textContent = "估算餘量　圖片 " + remaining(photos, photoAllowance) +
+      " ｜ 資料庫 " + remaining(database, databaseAllowance);
+    $("cloudCapacityNote").textContent = note;
+    $("cloudCapacity").hidden = false;
+  }
+  async function refreshCapacity() {
+    const version = ++capacityRequest;
+    const linked = linkedPhotoBytes();
+    displayCapacity(linked, null, "正在核對雲端用量。");
+    try {
+      // This optional read uses the existing session and never delays a journal operation.
+      const response = await request("/rest/v1/rpc/matrix_capacity", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"
+      }, session.access_token);
+      const usage = await response.json();
+      if (version !== capacityRequest || !session) return;
+      if (!validBytes(usage?.database_bytes)) throw new Error("invalid capacity response");
+      if (validBytes(usage.photo_bytes)) {
+        displayCapacity(usage.photo_bytes, usage.database_bytes,
+          "圖片已計入呢個帳戶檔案夾現存嘅檔案，包括已經冇紀錄引用嘅圖片。");
+      } else {
+        displayCapacity(linked, usage.database_bytes, "部分檔案缺少大小，圖片餘量只按已載入紀錄估算。");
+      }
+    } catch (error) {
+      if (version !== capacityRequest || !session) return;
+      const next = error.status === 404 ? "請按設定教學執行一次容量 SQL，再撳「更新紀錄庫」。"
+        : "暫時未能讀取伺服器容量。已設定容量 SQL 嘅話，可以撳「更新紀錄庫」再試。";
+      displayCapacity(linked, null, "圖片只按已載入紀錄估算，未計未清理檔案。" + next);
+    }
+  }
 
   function showProgress(message) { $("cloudProgress").textContent = message; }
   function status(message) { $("cloudStatus").textContent = message; }
@@ -19,6 +77,7 @@ const MatrixCloud = (() => {
     const photos = [...rows.values()].reduce((n, r) => n + r.photos.length, 0);
     status(rows.size + " 筆交易 · " + photos + " 張圖片 · " +
       new Date().toLocaleTimeString("zh-HK") + cleanupWarning);
+    void refreshCapacity();
   }
   async function exclusive(message, fn) {
     if (busy) throw new Error("上一個雲端操作處理中。");
@@ -257,6 +316,7 @@ const MatrixCloud = (() => {
       const config = JSON.parse(localStorage.getItem(configKey) || "{}");
       $("cloudUrl").value = config.project || "";
       $("cloudKey").value = config.key || "";
+      $("cloudEmail").value = typeof config.email === "string" ? config.email : "";
     } catch { /* Project settings are optional. */ }
     $("cloudLogin").addEventListener("submit", async event => {
       event.preventDefault();
@@ -278,13 +338,15 @@ const MatrixCloud = (() => {
         await authenticate("password", {email:$("cloudEmail").value.trim(),password:$("cloudPassword").value});
         $("cloudPassword").value = "";
         await readRows();
-        try { localStorage.setItem(configKey, JSON.stringify({project,key})); } catch { /* Private mode. */ }
         $("cloudLogin").hidden = true;
         $("cloudLink").hidden = true;
         $("modeLabel").textContent = "雲端紀錄庫 · " + session.user.email;
         for (const id of ["cloudRefresh","cloudMigrate","cloudLogout"]) $(id).hidden = false;
         document.body.classList.remove("cloud-locked");
         initialize();
+        try {
+          localStorage.setItem(configKey, JSON.stringify({project, key, email:session.user.email}));
+        } catch { /* Storage may be unavailable in this browser. */ }
       } catch (e) {
         session = null;
         output.textContent = "登入或讀取失敗：" + e.message;
@@ -329,6 +391,8 @@ const MatrixCloud = (() => {
       try { await exclusive("登出中…", () => api("/auth/v1/logout?scope=local", {method:"POST"})); }
       catch { /* Tokens are only held in this tab and are discarded on navigation. */ }
       session = null;
+      capacityRequest++;
+      $("cloudCapacity").hidden = true;
       rows.clear();
       location.replace(location.href);
     };
