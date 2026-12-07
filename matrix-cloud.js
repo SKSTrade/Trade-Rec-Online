@@ -36,10 +36,13 @@ const MatrixCloud = (() => {
   function beforeUnload(event) {
     if (busy) { event.preventDefault(); event.returnValue = ""; }
   }
+  function registerWorker() {
+    return navigator.serviceWorker.register("./service-worker.js", {updateViaCache:"none"});
+  }
   async function verifyWorker() {
     const sw = navigator.serviceWorker;
     if (!sw) return;
-    const reg = await sw.register("./service-worker.js");
+    const reg = await registerWorker();
     const controller = sw.controller || reg.active;
     if (!controller) return;
     const ok = await new Promise(resolve => {
@@ -239,6 +242,11 @@ const MatrixCloud = (() => {
   }
 
   function start({initialize, renderHistory, localRecords, localImages}) {
+    if (navigator.serviceWorker && location.protocol !== "file:") {
+      registerWorker().then(reg => reg.update()).catch(error => {
+        console.warn("Matrix offline cache update unavailable", error);
+      });
+    }
     if (!enabled) { initialize(); return; }
     document.body.classList.add("cloud-locked");
     $("cloudLogin").hidden = false;

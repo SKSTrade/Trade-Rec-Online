@@ -11410,7 +11410,7 @@ function collectDecisionRecord(recordId, symbol, tradeDate, euOpr, researchOnly,
     createdAt:
       new Date().toISOString(),
     appVersion:
-      "PracticeJournal-V1.30.55",
+      "PracticeJournal-V1.30.56",
     engineVersion:
       "MasterTradeMatrix-V1.4-ProductionShadow-2026-10-r45",
     matrixVersion:
@@ -21720,29 +21720,6 @@ function setupEvents() {
   );
 }
 
-function setupServiceWorker() {
-  if (
-    !MatrixCloud.enabled && "serviceWorker" in navigator
-  ) {
-    window.addEventListener(
-      "load",
-      () => {
-        navigator
-          .serviceWorker
-          .register(
-            "./service-worker.js"
-          )
-          .catch((error) => {
-            console.error(
-              "Service worker registration failed:",
-              error
-            );
-          });
-      }
-    );
-  }
-}
-
 function initialize() {
   populateSelects();
 
@@ -21793,7 +21770,6 @@ function initialize() {
 
   setupTabs();
   setupEvents();
-  setupServiceWorker();
 
   recalculateLiveDecision();
   recalculate();
