@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Trade Journal">
-  <link rel="manifest" href="./manifest.webmanifest?v=1.30.57">
+  <link rel="manifest" href="./manifest.webmanifest?v=1.30.58">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=1.30.57">
+  <link rel="stylesheet" href="./styles.css?v=1.30.58">
   <title>Master Trade Practice & Live Journal</title>
 </head>
 <body>
@@ -20,7 +20,7 @@
       <h1>Master Trade System</h1>
       <p class="header-subtitle">All-Market Matrix｜HSI／UK100／GER40／FX／XAU</p>
     </div>
-    <span class="version-badge">V1.30.57</span>
+    <span class="version-badge">V1.30.58</span>
   </header>
 
   <div class="cloud-bar" id="modeBar">
@@ -1765,6 +1765,7 @@
           </div>
         </div>
 
+        <div id="zipResult" hidden><span id="zipStatus" role="status"></span> <a id="zipDownload" hidden>下載 ZIP</a></div>
         <p class="state-note import-note">
           匯入CSV會還原文字紀錄；匯入本App產生嘅「CSV＋照片 ZIP」會連照片一齊還原。相同紀錄ID會自動跳過，避免重複。舊CSV冇紀錄ID時會建立新ID。
         </p>
@@ -2669,7 +2670,7 @@
 
   <button id="backToTop" class="back-to-top" type="button" aria-label="返回網頁頂部" title="返回網頁頂部">↑</button>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="./matrix-cloud.js?v=1.30.57"></script>
-  <script src="./app.js?v=1.30.57"></script>
+  <script src="./matrix-cloud.js?v=1.30.58"></script>
+  <script src="./app.js?v=1.30.58"></script>
 </body>
 </html>

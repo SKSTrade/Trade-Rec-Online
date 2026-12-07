@@ -11410,7 +11410,7 @@ function collectDecisionRecord(recordId, symbol, tradeDate, euOpr, researchOnly,
     createdAt:
       new Date().toISOString(),
     appVersion:
-      "PracticeJournal-V1.30.57",
+      "PracticeJournal-V1.30.58",
     engineVersion:
       "MasterTradeMatrix-V1.4-ProductionShadow-2026-10-r45",
     matrixVersion:
@@ -15929,32 +15929,6 @@ function crc32(bytes) {
   ) >>> 0;
 }
 
-function concatUint8Arrays(parts) {
-  const totalLength =
-    parts.reduce(
-      (sum, part) =>
-        sum + part.length,
-      0
-    );
-
-  const result =
-    new Uint8Array(
-      totalLength
-    );
-
-  let offset = 0;
-
-  for (const part of parts) {
-    result.set(
-      part,
-      offset
-    );
-    offset += part.length;
-  }
-
-  return result;
-}
-
 function dosDateTime(date = new Date()) {
   const year =
     Math.max(
@@ -16007,13 +15981,20 @@ async function toUint8Array(value) {
     );
 }
 
-async function buildStoredZip(entries) {
+async function buildStoredZip(entries, report) {
+  let packed = 0, lastPaint = 0;
   const localParts = [];
   const centralParts = [];
   let localOffset = 0;
   let centralSize = 0;
 
   for (const entry of entries) {
+    if (report && performance.now() - lastPaint > 100) {
+      report("正在建立 ZIP　" + packed + " / " + entries.length + " 個檔案");
+      await new Promise(resolve => setTimeout(resolve, 0));
+      lastPaint = performance.now();
+    }
+    packed++;
     const nameBytes =
       new TextEncoder()
         .encode(entry.name);
@@ -16106,7 +16087,7 @@ async function buildStoredZip(entries) {
 
     localParts.push(
       localHeader,
-      data
+      entry.data instanceof Blob ? entry.data : data
     );
 
     const centralHeader =
@@ -16271,12 +16252,8 @@ async function buildStoredZip(entries) {
 
   return new Blob(
     [
-      concatUint8Arrays(
-        localParts
-      ),
-      concatUint8Arrays(
-        centralParts
-      ),
+      ...localParts,
+      ...centralParts,
       endRecord
     ],
     {
@@ -16326,6 +16303,8 @@ function imageExtension(blob) {
   return "jpg";
 }
 
+let zipExportBusy = false;
+
 async function exportBackupZipRecords(
   records,
   options = {}
@@ -16349,15 +16328,23 @@ async function exportBackupZipRecords(
     return;
   }
 
+  if (zipExportBusy) return;
+  zipExportBusy = true;
   button.disabled = true;
-  button.textContent =
-    "整理緊…";
+  const panel = $("zipResult");
+  const link = $("zipDownload");
+  button.after(panel);
+  panel.hidden = false;
+  link.hidden = true;
+  if (link.hasAttribute("href")) {
+    URL.revokeObjectURL(link.href);
+    link.removeAttribute("href");
+  }
+  const report = message => { $("zipStatus").textContent = message; };
 
   try {
-    showToast(
-      "正在整理CSV同照片…"
-    );
-
+    report("正在整理 " + records.length + " 筆紀錄…");
+    await new Promise(resolve => setTimeout(resolve, 0));
     const csv =
       buildCsv(records);
 
@@ -16380,16 +16367,11 @@ async function exportBackupZipRecords(
       }
     ];
 
+    const cloudImages = MatrixCloud.enabled ? await MatrixCloud.backupImages(records, report) : null;
     let totalImages = 0;
-
-    for (
-      const record of records
-    ) {
-      const images =
-        await getImages(
-          record.id
-        );
-
+    for (const [i, record] of records.entries()) {
+      if (!cloudImages) report("正在讀取本機紀錄 " + (i + 1) + " / " + records.length);
+      const images = cloudImages ? cloudImages.get(record.id) : await getLocalImages(record.id);
       if (
         images.length === 0
       ) {
@@ -16442,34 +16424,20 @@ async function exportBackupZipRecords(
         backupInfo
     });
 
-    const zipBlob =
-      await buildStoredZip(
-        entries
-      );
-
-    downloadBlob(
-      zipBlob,
-      `MasterTrade-${scopeLabel}-Backup-${new Date()
-        .toISOString()
-        .slice(0, 10)}.zip`
-    );
-
-    showToast(
-      `已匯出ZIP：${records.length}筆紀錄＋${totalImages}張圖片`
-    );
+    report("正在建立 ZIP…");
+    const zipBlob = await buildStoredZip(entries, report);
+    link.href = URL.createObjectURL(zipBlob);
+    link.download = `MasterTrade-${scopeLabel}-Backup-${new Date().toISOString().slice(0, 10)}.zip`;
+    link.hidden = false;
+    report(`ZIP 已準備好：${records.length} 筆紀錄、${totalImages} 張圖片。`);
+    link.click();
   } catch (error) {
-    console.error(
-      "Backup ZIP export failed:",
-      error
-    );
-
-    showToast(
-      "ZIP匯出失敗，請再試一次"
-    );
+    console.error("Backup ZIP export failed:", error);
+    report("ZIP 匯出失敗：" + error.message + " 請重試。");
   } finally {
+    zipExportBusy = false;
     button.disabled = false;
-    button.textContent =
-      idleLabel;
+    button.textContent = idleLabel;
   }
 }
 

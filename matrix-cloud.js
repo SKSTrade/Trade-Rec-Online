@@ -136,7 +136,7 @@ const MatrixCloud = (() => {
   }
   async function authenticate(grant, body) {
     const res = await request("/auth/v1/token?grant_type=" + grant, {
-      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
+      method:"POST", signal:AbortSignal.timeout(60000), headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
     });
     const data = await res.json();
     if (!data.access_token || !data.refresh_token || !data.user?.id) throw new Error("登入資料無效");
@@ -199,13 +199,62 @@ const MatrixCloud = (() => {
     const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
     return [...bytes].map(x => x.toString(16).padStart(2,"0")).join("");
   }
+  async function downloadPhoto(ref, signal) {
+    const blob = await (await api(objectPath(ref.path, true), {signal})).blob();
+    if (blob.size !== ref.size || await digest(blob) !== ref.hash)
+      throw new Error("下載圖片驗證失敗，請重新載入。");
+    return blob.slice(0, blob.size, ref.type);
+  }
+  async function backupImages(records, report) {
+    return exclusive("準備下載雲端圖片…", async () => {
+      const result = new Map();
+      const jobs = [];
+      for (const record of records) {
+        const row = rows.get(String(record.id));
+        const expected = Number(record.imageCount || (record.hasImage ? 1 : 0));
+        if (!row || row.photos.length < expected)
+          throw new Error("圖片清單未齊，請更新紀錄庫後再試。紀錄 ID：" + record.id);
+        const blobs = new Array(row.photos.length);
+        result.set(record.id, blobs);
+        row.photos.forEach((ref, index) => jobs.push({ref, index, blobs, id:record.id}));
+      }
+      let next = 0, done = 0, failure;
+      const stop = new AbortController();
+      function progress() {
+        const message = "已核對雲端圖片 " + done + " / " + jobs.length;
+        showProgress(message);
+        report(message);
+      }
+      async function worker() {
+        while (!failure && next < jobs.length) {
+          const {ref, index, blobs, id} = jobs[next++];
+          const timeout = new AbortController();
+          const timer = setTimeout(() => timeout.abort(), 60000);
+          try {
+            const signal = AbortSignal.any([stop.signal, timeout.signal]);
+            blobs[index] = await downloadPhoto(ref, signal);
+            done++;
+            progress();
+          } catch (error) {
+            if (!failure) {
+              const reason = timeout.signal.aborted ? "下載超時" : error.message;
+              failure = new Error("紀錄 " + id + " 第 " + (index + 1) + " 張圖片：" + reason);
+              stop.abort();
+            }
+          } finally { clearTimeout(timer); }
+        }
+      }
+      progress();
+      await Promise.all(Array.from({length:Math.min(4, jobs.length)}, worker));
+      if (failure) throw failure;
+      return result;
+    });
+  }
   async function images(id) {
     const refs = rows.get(String(id))?.photos || [];
     const blobs = [];
     for (const ref of refs) {
-      const blob = await (await api(objectPath(ref.path, true))).blob();
-      if (blob.size !== ref.size || await digest(blob) !== ref.hash) throw new Error("下載圖片驗證失敗，請重新載入。");
-      blobs.push(blob.slice(0, blob.size, ref.type));
+      blobs.push(await downloadPhoto(ref));
     }
     return blobs;
   }
@@ -397,5 +446,5 @@ const MatrixCloud = (() => {
       location.replace(location.href);
     };
   }
-  return {enabled, records, images, commit, start};
+  return {enabled, records, images, backupImages, commit, start};
 })();
