@@ -1689,21 +1689,148 @@ dialog::backdrop {
 #fullEditFormHost .card { margin-bottom: 12px; }
 #fullEditFormHost .rulebook-anchor { scroll-margin-top: 6rem; }
 
-/* Private journal */
-.cloud-bar {display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; padding:.7rem max(1rem,4vw); background:#eff5f8; color:#162033}
-.cloud-bar a,.cloud-login a {color:#125c6b; font-weight:650}
-.cloud-bar button {width:auto; margin:0; padding:.4rem .8rem}
-.cloud-note {margin:0; font-size:.92rem}
-.cloud-login {width:min(92vw,31rem); margin:3rem auto; padding:1.5rem; background:white; border-radius:12px; color:#162033}
-.cloud-login label {display:block; margin:1rem 0}
-.cloud-login input {display:block; width:100%}
-.cloud-login button {margin:0 0 .6rem}
-.cloud-login output {display:block; white-space:pre-wrap; margin:.8rem 0}
-#cloudBusy {border:0; border-radius:12px; padding:1.2rem 1.8rem; max-width:90vw}
-#cloudBusy::backdrop {background:rgba(0,0,0,.35)}
-body.cloud-locked > :not(.app-header):not(#cloudLogin):not(script) {display:none!important}
-[hidden].cloud-bar,[hidden].cloud-login {display:none}
+/* Cloud journal uses the same adaptive palette as the journal cards. */
+.cloud-login {
+  width: min(calc(100% - 32px), 28rem);
+  margin: clamp(24px, 6vh, 64px) auto;
+  padding: clamp(20px, 4vw, 32px);
+  display: grid;
+  gap: 16px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
 
-#cloudCapacity {flex-basis:100%;font-size:.92rem}
-#cloudCapacity summary {cursor:pointer;font-weight:600}
-#cloudCapacity p {margin:.35rem 0;max-width:65rem}
+.cloud-login h2 {
+  margin: 0 0 2px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.32rem;
+  letter-spacing: -.02em;
+}
+
+.cloud-login label {
+  margin: 0;
+  color: var(--text);
+  font-size: .9rem;
+}
+
+.cloud-login input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--muted) 55%, var(--border));
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 450;
+}
+
+.cloud-login input::placeholder {
+  color: color-mix(in srgb, var(--muted) 90%, var(--text));
+  opacity: 1;
+}
+
+.cloud-login .primary-button {
+  min-height: 44px;
+  margin-top: 4px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--card);
+}
+
+.cloud-login a,
+.cloud-bar a,
+#zipDownload {
+  color: var(--accent);
+  font-weight: 650;
+  text-underline-offset: .2em;
+}
+
+.cloud-login > a { justify-self: center; font-size: .9rem; }
+.cloud-login output, .cloud-note, #cloudCapacity p {
+  color: color-mix(in srgb, var(--muted) 90%, var(--text));
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+  line-height: 1.55;
+}
+
+.cloud-login output:empty, .cloud-note:empty { display: none; }
+
+.cloud-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 12px max(16px, calc((100% - 788px) / 2));
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  background: var(--card);
+}
+
+.cloud-account { min-width: 0; display: grid; gap: 3px; }
+#modeLabel { font-size: .94rem; overflow-wrap: anywhere; }
+.cloud-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cloud-actions button, #cloudLink {
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: .88rem;
+  line-height: 1.4;
+}
+#cloudLink { background: var(--panel); text-decoration: none; }
+
+#cloudCapacity {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: .88rem;
+  line-height: 1.55;
+}
+#cloudCapacity summary { cursor: pointer; font-weight: 650; font-variant-numeric: tabular-nums; }
+#cloudCapacity summary::marker { color: var(--accent); }
+#cloudCapacity p { margin: 8px 0; }
+
+#cloudBusy {
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  padding: 18px 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+#zipResult:not([hidden]) {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: baseline;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+.cloud-login .cloud-error, .cloud-note.cloud-error, #zipResult.cloud-error #zipStatus { color: var(--danger); }
+
+.cloud-login :focus-visible, .cloud-bar :focus-visible, #zipDownload:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .cloud-actions button:hover, #cloudLink:hover { background: var(--panel); border-color: var(--accent); }
+  .cloud-login a:hover, .cloud-bar a:hover, #zipDownload:hover { text-decoration: underline; }
+  .cloud-login .primary-button:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+}
+body.cloud-locked > :not(.app-header):not(#cloudLogin):not(script) { display: none !important; }
+[hidden].cloud-bar, [hidden].cloud-login { display: none; }

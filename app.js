@@ -11410,7 +11410,7 @@ function collectDecisionRecord(recordId, symbol, tradeDate, euOpr, researchOnly,
     createdAt:
       new Date().toISOString(),
     appVersion:
-      "PracticeJournal-V1.30.58",
+      "PracticeJournal-V1.30.59",
     engineVersion:
       "MasterTradeMatrix-V1.4-ProductionShadow-2026-10-r45",
     matrixVersion:
@@ -16335,6 +16335,7 @@ async function exportBackupZipRecords(
   const link = $("zipDownload");
   button.after(panel);
   panel.hidden = false;
+  panel.classList.remove("cloud-error");
   link.hidden = true;
   if (link.hasAttribute("href")) {
     URL.revokeObjectURL(link.href);
@@ -16433,6 +16434,7 @@ async function exportBackupZipRecords(
     link.click();
   } catch (error) {
     console.error("Backup ZIP export failed:", error);
+    panel.classList.add("cloud-error");
     report("ZIP 匯出失敗：" + error.message + " 請重試。");
   } finally {
     zipExportBusy = false;

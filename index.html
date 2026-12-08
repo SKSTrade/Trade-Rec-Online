@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Trade Journal">
-  <link rel="manifest" href="./manifest.webmanifest?v=1.30.58">
+  <link rel="manifest" href="./manifest.webmanifest?v=1.30.59">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=1.30.58">
+  <link rel="stylesheet" href="./styles.css?v=1.30.59">
   <title>Master Trade Practice & Live Journal</title>
 </head>
 <body>
@@ -20,16 +20,20 @@
       <h1>Master Trade System</h1>
       <p class="header-subtitle">All-Market Matrix｜HSI／UK100／GER40／FX／XAU</p>
     </div>
-    <span class="version-badge">V1.30.58</span>
+    <span class="version-badge">V1.30.59</span>
   </header>
 
   <div class="cloud-bar" id="modeBar">
-    <strong id="modeLabel">本機紀錄庫</strong>
-    <a href="?cloud=1" id="cloudLink">登入雲端紀錄庫</a>
-    <button type="button" hidden id="cloudRefresh">更新紀錄庫</button>
-    <button type="button" hidden id="cloudMigrate">搬本機紀錄到雲端</button>
-    <button type="button" hidden id="cloudLogout">登出</button>
-    <span class="cloud-note" role="status" id="cloudStatus"></span>
+    <div class="cloud-account">
+      <strong id="modeLabel">本機紀錄庫</strong>
+      <span class="cloud-note" role="status" id="cloudStatus"></span>
+    </div>
+    <div class="cloud-actions">
+      <a href="?cloud=1" id="cloudLink">登入雲端紀錄庫</a>
+      <button type="button" class="secondary-button" hidden id="cloudRefresh">更新紀錄庫</button>
+      <button type="button" class="secondary-button" hidden id="cloudMigrate">搬本機紀錄到雲端</button>
+      <button type="button" class="secondary-button" hidden id="cloudLogout">登出</button>
+    </div>
     <details id="cloudCapacity" hidden>
       <summary id="cloudCapacitySummary">雲端容量</summary>
       <p id="cloudCapacityNote"></p>
@@ -37,8 +41,8 @@
       <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer">Supabase Dashboard → Usage</a>
     </details>
   </div>
-  <form id="cloudLogin" class="cloud-login" hidden>
-    <h2>登入雲端紀錄庫</h2>
+  <form id="cloudLogin" class="cloud-login" aria-labelledby="cloudLoginTitle" hidden>
+    <h2 id="cloudLoginTitle">登入雲端紀錄庫</h2>
     <label>Project URL<input id="cloudUrl" type="url" required placeholder="https://你的項目代號.supabase.co" autocomplete="off"></label>
     <label>Publishable key<input id="cloudKey" required placeholder="sb_publishable_…" autocomplete="off" spellcheck="false"></label>
     <label>Matrix 電郵<input id="cloudEmail" type="email" required autocomplete="username"></label>
@@ -2670,7 +2674,7 @@
 
   <button id="backToTop" class="back-to-top" type="button" aria-label="返回網頁頂部" title="返回網頁頂部">↑</button>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="./matrix-cloud.js?v=1.30.58"></script>
-  <script src="./app.js?v=1.30.58"></script>
+  <script src="./matrix-cloud.js?v=1.30.59"></script>
+  <script src="./app.js?v=1.30.59"></script>
 </body>
 </html>

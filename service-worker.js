@@ -1,4 +1,4 @@
-const VERSION = "1.30.58";
+const VERSION = "1.30.59";
 const scope = self.registration.scope;
 const cachePrefix = "matrix-static:" + scope + ":";
 const cacheName = cachePrefix + VERSION;

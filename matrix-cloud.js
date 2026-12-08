@@ -72,7 +72,11 @@ const MatrixCloud = (() => {
   }
 
   function showProgress(message) { $("cloudProgress").textContent = message; }
-  function status(message) { $("cloudStatus").textContent = message; }
+  function status(message, isError = false) {
+    const note = $("cloudStatus");
+    note.classList.toggle("cloud-error", isError);
+    note.textContent = message;
+  }
   function summarize() {
     const photos = [...rows.values()].reduce((n, r) => n + r.photos.length, 0);
     status(rows.size + " 筆交易 · " + photos + " 張圖片 · " +
@@ -337,7 +341,7 @@ const MatrixCloud = (() => {
         needsReload = true;
         const msg = error.status === 409 ? "另一部裝置已修改或刪除同一筆紀錄。"
           : "未能確認雲端儲存結果。";
-        status(msg + " 請更新紀錄庫。");
+        status(msg + " 請更新紀錄庫。", true);
         throw new Error(msg + " 請抄低未儲存嘅修改，關閉編輯視窗，撳「更新紀錄庫」再核對。");
       }
       throw error;
@@ -373,6 +377,7 @@ const MatrixCloud = (() => {
       if (form.inert) return;
       form.inert = true;
       const output = $("cloudLoginStatus");
+      output.classList.remove("cloud-error");
       output.textContent = "連接私人紀錄庫…";
       try {
         const url = new URL($("cloudUrl").value.trim());
@@ -398,12 +403,13 @@ const MatrixCloud = (() => {
         } catch { /* Storage may be unavailable in this browser. */ }
       } catch (e) {
         session = null;
+        output.classList.add("cloud-error");
         output.textContent = "登入或讀取失敗：" + e.message;
       } finally { form.inert = false; }
     });
     async function updateHistory() {
       try { await exclusive("讀取最新紀錄…", readRows); renderHistory(); }
-      catch (e) { status("更新失敗：" + e.message); }
+      catch (e) { status("更新失敗：" + e.message, true); }
     }
     function refreshVisibleHistory() {
       if (!session || busy || needsReload || Date.now() - lastRead < 30000) return;
@@ -433,7 +439,7 @@ const MatrixCloud = (() => {
           await write(local, files);
           renderHistory();
         });
-      } catch (e) { status(e.message); }
+      } catch (e) { status(e.message, true); }
     };
     $("cloudLogout").onclick = async () => {
       if (busy) return;
